@@ -263,7 +263,25 @@
 
   function drawClone(clone) {
     context.save();
-    if (clone.isSolid) {
+    if (clone.isSolid && clone.polarity < 0) {
+      context.globalAlpha = 0.82;
+      context.shadowColor = '#bd72ee';
+      context.shadowBlur = 20;
+      drawBlock(clone);
+      context.shadowBlur = 0;
+      context.translate(clone.x, clone.y);
+      context.rotate(clone.angle);
+      context.fillStyle = 'rgba(65, 27, 105, 0.63)';
+      context.fillRect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
+      context.strokeStyle = '#dfa9ff';
+      context.lineWidth = 2;
+      context.strokeRect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
+      context.fillStyle = '#f1d8ff';
+      context.font = 'bold 16px Georgia, serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText('−', 0, 1);
+    } else if (clone.isSolid) {
       context.globalAlpha = 0.76;
       context.shadowColor = '#52e7ef';
       context.shadowBlur = 18;
@@ -320,29 +338,30 @@
     context.rotate(mirror.angle);
     context.shadowColor = 'rgba(107, 226, 225, 0.35)';
     context.shadowBlur = 14;
-    context.fillStyle = '#493f49';
+    const obsidian = mirror.type === 'obsidian';
+    context.fillStyle = obsidian ? '#21172f' : '#493f49';
     context.fillRect(-8, -mirror.width / 2 - 4, 16, mirror.width + 8);
     context.shadowBlur = 0;
-    context.fillStyle = '#a9bdc6';
+    context.fillStyle = obsidian ? '#4a315e' : '#a9bdc6';
     context.fillRect(-5, -mirror.width / 2, 10, mirror.width);
     const glass = context.createLinearGradient(-5, 0, 5, 0);
-    glass.addColorStop(0, '#d7f0ed');
-    glass.addColorStop(0.35, '#6d9ca6');
-    glass.addColorStop(0.7, '#c5d6e0');
-    glass.addColorStop(1, '#5e7d8b');
+    glass.addColorStop(0, obsidian ? '#b798db' : '#d7f0ed');
+    glass.addColorStop(0.35, obsidian ? '#3d2854' : '#6d9ca6');
+    glass.addColorStop(0.7, obsidian ? '#8b65b0' : '#c5d6e0');
+    glass.addColorStop(1, obsidian ? '#261c36' : '#5e7d8b');
     context.fillStyle = glass;
     context.fillRect(-3, -mirror.width / 2 + 3, 5, mirror.width - 6);
     context.fillStyle = 'rgba(255,255,255,0.65)';
     context.fillRect(-3, -mirror.width / 2 + 8, 1, mirror.width - 16);
     context.restore();
 
-    context.strokeStyle = 'rgba(139, 231, 227, 0.76)';
+    context.strokeStyle = obsidian ? 'rgba(201, 140, 255, 0.82)' : 'rgba(139, 231, 227, 0.76)';
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(mirror.x, mirror.y);
     context.lineTo(mirror.x + normalX * 28, mirror.y + normalY * 28);
     context.stroke();
-    context.fillStyle = '#9cf4eb';
+    context.fillStyle = obsidian ? '#d3a8ff' : '#9cf4eb';
     context.beginPath();
     context.arc(mirror.x + normalX * 28, mirror.y + normalY * 28, 3, 0, Math.PI * 2);
     context.fill();
@@ -375,9 +394,15 @@
     if (distance <= 0 || distance > 390 || Math.abs(lateral) > mirror.width / 2 + distance * 0.26 + objectRadius) {
       return null;
     }
+    const reflectedX = mirror.type === 'obsidian'
+      ? mirror.x - offsetX
+      : object.x - 2 * distance * normalX;
+    const reflectedY = mirror.type === 'obsidian'
+      ? mirror.y - offsetY
+      : object.y - 2 * distance * normalY;
     return {
-      x: object.x - 2 * distance * normalX,
-      y: object.y - 2 * distance * normalY,
+      x: reflectedX,
+      y: reflectedY,
       distance,
       lateral
     };
@@ -450,6 +475,7 @@
         x,
         y,
         type: object.type,
+        polarity: mirror.type === 'obsidian' ? -1 : 1,
         angle: Math.atan2(directionY - 2 * dot * normalY, directionX - 2 * dot * normalX)
       };
     });
@@ -552,10 +578,12 @@
       const plateHalf = Math.min(plate.halfWidth, plate.halfHeight);
       const playerWeight = boxesOverlap(player.x, player.y, player.radius, plate.x, plate.y, plateHalf);
       const blockWeight = blocks.some(block =>
+        (block.polarity || 1) === (plate.polarity || 1) &&
         boxesOverlap(block.x, block.y, BLOCK_HALF, plate.x, plate.y, plateHalf)
       );
       const cloneWeight = clones.some(clone =>
-        clone.isSolid && boxesOverlap(clone.x, clone.y, BLOCK_HALF, plate.x, plate.y, plateHalf)
+        clone.isSolid && clone.polarity === (plate.polarity || 1) &&
+        boxesOverlap(clone.x, clone.y, BLOCK_HALF, plate.x, plate.y, plateHalf)
       );
       plate.active = playerWeight || blockWeight || cloneWeight;
     });
