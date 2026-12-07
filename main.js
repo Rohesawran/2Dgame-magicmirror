@@ -202,6 +202,37 @@
     context.fill();
   }
 
+  function mirrorFrustum(mirror) {
+    const normalX = Math.cos(mirror.angle);
+    const normalY = Math.sin(mirror.angle);
+    const tangentX = -normalY;
+    const tangentY = normalX;
+    const depth = 390;
+    const nearHalf = mirror.width / 2;
+    const farHalf = nearHalf + depth * 0.26;
+    return [
+      [mirror.x + tangentX * nearHalf, mirror.y + tangentY * nearHalf],
+      [mirror.x - tangentX * nearHalf, mirror.y - tangentY * nearHalf],
+      [mirror.x + normalX * depth - tangentX * farHalf, mirror.y + normalY * depth - tangentY * farHalf],
+      [mirror.x + normalX * depth + tangentX * farHalf, mirror.y + normalY * depth + tangentY * farHalf]
+    ];
+  }
+
+  function drawSightlines() {
+    mirrors.forEach(mirror => {
+      const points = mirrorFrustum(mirror);
+      context.save();
+      context.globalAlpha = 0.12;
+      context.fillStyle = '#65d8dc';
+      context.beginPath();
+      context.moveTo(points[0][0], points[0][1]);
+      points.slice(1).forEach(point => context.lineTo(point[0], point[1]));
+      context.closePath();
+      context.fill();
+      context.restore();
+    });
+  }
+
   function drawPlayer() {
     context.save();
     context.translate(player.x, player.y);
@@ -241,6 +272,7 @@
       }
     }
 
+    drawSightlines();
     context.fillStyle = 'rgba(9, 12, 19, 0.78)';
     context.fillRect(14, 14, 176, 26);
     context.fillStyle = '#b7c1d5';
