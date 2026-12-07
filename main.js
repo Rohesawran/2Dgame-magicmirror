@@ -42,8 +42,17 @@
   }];
   const plates = [{ x: 672, y: 288, halfWidth: 18, halfHeight: 18, active: false }];
   const exitGate = { x: 864, y: 288, width: 48, height: 64, openAmount: 0, unlocked: false, complete: false };
-  const telemetry = { level: 1, maxClones: 2, mirrorMoves: 0, rotations: 0 };
+  const telemetry = {
+    level: 1,
+    maxClones: 2,
+    mirrorMoves: 0,
+    maxMirrorMoves: 8,
+    rotations: 0,
+    maxRotations: 8
+  };
   let clones = [];
+  let reflections = [];
+  let outOfFocus = [];
 
   window.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
@@ -221,6 +230,10 @@
       .filter(entry => entry.distance <= 82)
       .sort((a, b) => a.distance - b.distance)[0];
     if (!mirror) return;
+    if (telemetry.rotations >= telemetry.maxRotations) {
+      status.textContent = 'ROTATION LIMIT REACHED';
+      return;
+    }
     mirror.candidate.angle = (mirror.candidate.angle + increment) % (Math.PI * 2);
     telemetry.rotations += 1;
     status.textContent = `MIRROR ROTATED · ${Math.round(increment * 180 / Math.PI)}°`;
@@ -407,20 +420,23 @@
   }
 
   function getReflections() {
-    const reflections = [];
+    const candidates = [];
     mirrors.forEach(mirror => {
       blocks.forEach(object => {
         const point = reflectionFor(mirror, object);
         if (point && !reflectionIsOccluded(mirror, object, point.distance, point.lateral)) {
-          reflections.push({ mirror, object, ...point });
+          candidates.push({ mirror, object, ...point });
         }
       });
     });
-    return reflections;
+    candidates.sort((a, b) => a.distance - b.distance);
+    outOfFocus = candidates.slice(telemetry.maxClones);
+    return candidates.slice(0, telemetry.maxClones);
   }
 
   function syncMirrorClones() {
-    clones = getReflections().map(reflection => {
+    reflections = getReflections();
+    clones = reflections.map(reflection => {
       const { mirror, object, x, y } = reflection;
       const normalX = Math.cos(mirror.angle);
       const normalY = Math.sin(mirror.angle);
@@ -472,6 +488,19 @@
     context.restore();
   }
 
+  function drawOutOfFocus() {
+    context.save();
+    context.font = 'bold 9px Consolas, monospace';
+    context.textAlign = 'center';
+    outOfFocus.forEach(reflection => {
+      context.fillStyle = 'rgba(20, 17, 29, 0.84)';
+      context.fillRect(reflection.object.x - 42, reflection.object.y + 25, 84, 15);
+      context.fillStyle = '#d38ce5';
+      context.fillText('OUT OF FOCUS', reflection.object.x, reflection.object.y + 36);
+    });
+    context.restore();
+  }
+
   function drawSightlines() {
     mirrors.forEach(mirror => {
       const points = mirrorFrustum(mirror);
@@ -503,7 +532,7 @@
     const entries = [
       [`LEVEL ${telemetry.level}`, x + 17],
       [`CLONES ${clones.length}/${telemetry.maxClones}`, x + 137],
-      [`MIRROR ${telemetry.mirrorMoves}M · ${telemetry.rotations}R`, x + 299],
+      [`M ${telemetry.mirrorMoves}/${telemetry.maxMirrorMoves} · R ${telemetry.rotations}/${telemetry.maxRotations}`, x + 299],
       [`PLATES ${platesLit}/${plates.length}`, x + 473]
     ];
     context.font = '10px Consolas, monospace';
@@ -590,7 +619,8 @@
 
     plates.forEach(drawPlate);
     drawSightlines();
-    drawReflectionDebug(getReflections());
+    drawReflectionDebug(reflections);
+    drawOutOfFocus();
     context.fillStyle = 'rgba(9, 12, 19, 0.78)';
     context.fillRect(14, 14, 176, 26);
     context.fillStyle = '#b7c1d5';
@@ -624,6 +654,7 @@
     const touchedMirrors = mirrors.filter(mirror => mirrorOverlapsPlayer(mirror, nextX, nextY));
     if (touchedMirrors.some(mirror => {
       if (!mirror.track) return true;
+      if (telemetry.mirrorMoves >= telemetry.maxMirrorMoves) return true;
       const mirrorX = mirror.x + (axis === 'x' ? amount : 0);
       const mirrorY = mirror.y + (axis === 'y' ? amount : 0);
       const trackColumn = Math.floor(mirrorX / TILE);
