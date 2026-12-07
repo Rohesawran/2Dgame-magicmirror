@@ -20,5 +20,6 @@ No build step or package installation is required.
 
 Move rune blocks into reflective sightlines to create hard-light copies. A
 clear copy can weigh down a pressure plate; an obstructed or occluded copy
-cannot. The canvas includes a live frame-rate counter and the current plate
+cannot. Light every pressure plate to open the exit, then enter the gate to
+clear the chamber. The canvas includes a live frame-rate counter and plate
 state.

@@ -41,6 +41,7 @@
     track: true
   }];
   const plates = [{ x: 672, y: 288, halfWidth: 18, halfHeight: 18, active: false }];
+  const exitGate = { x: 864, y: 288, width: 48, height: 64, openAmount: 0, unlocked: false, complete: false };
   let clones = [];
 
   window.addEventListener('keydown', event => {
@@ -116,6 +117,37 @@
     context.strokeStyle = plate.active ? '#d2fff1' : '#a2aab8';
     context.lineWidth = 2;
     context.strokeRect(-9, -9, 18, 18);
+    context.restore();
+  }
+
+  function drawExitGate() {
+    const gate = exitGate;
+    context.save();
+    context.translate(gate.x, gate.y);
+    context.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    context.fillRect(-30, 27, 60, 9);
+    context.strokeStyle = gate.unlocked ? '#91e6d5' : '#697387';
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(-26, 31);
+    context.lineTo(-26, -16);
+    context.quadraticCurveTo(-26, -35, 0, -35);
+    context.quadraticCurveTo(26, -35, 26, -16);
+    context.lineTo(26, 31);
+    context.stroke();
+    const remaining = 1 - gate.openAmount;
+    if (remaining > 0) {
+      context.fillStyle = gate.unlocked ? '#397b73' : '#39404e';
+      context.fillRect(-20, -31, 40, 60 * remaining);
+      context.strokeStyle = gate.unlocked ? '#b7fff0' : '#929aaa';
+      context.lineWidth = 2;
+      context.beginPath();
+      for (let x = -14; x <= 14; x += 7) {
+        context.moveTo(x, -31);
+        context.lineTo(x, -31 + 60 * remaining);
+      }
+      context.stroke();
+    }
     context.restore();
   }
 
@@ -491,6 +523,23 @@
     context.restore();
   }
 
+  function updateExitGate(delta) {
+    exitGate.unlocked = plates.length > 0 && plates.every(plate => plate.active);
+    const target = exitGate.unlocked ? 1 : 0;
+    exitGate.openAmount += Math.sign(target - exitGate.openAmount) * Math.min(Math.abs(target - exitGate.openAmount), delta * 1.8);
+    if (exitGate.openAmount >= 0.98 && boxesOverlap(
+      player.x,
+      player.y,
+      player.radius,
+      exitGate.x,
+      exitGate.y,
+      Math.min(exitGate.width, exitGate.height) / 2
+    )) {
+      exitGate.complete = true;
+      status.textContent = 'CHAMBER CLEARED';
+    }
+  }
+
   function render() {
     context.fillStyle = '#171a24';
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -519,6 +568,7 @@
     context.fillStyle = plates.some(plate => plate.active) ? '#9bf3df' : '#aab2c3';
     context.fillText(`PLATE ${plates.some(plate => plate.active) ? 'WEIGHTED' : 'WAITING'}`, canvas.width - 177, 31);
     drawCloneTethers();
+    drawExitGate();
     mirrors.forEach(drawMirror);
     clones.forEach(drawClone);
     blocks.forEach(drawBlock);
@@ -529,6 +579,14 @@
     const nextX = player.x + (axis === 'x' ? amount : 0);
     const nextY = player.y + (axis === 'y' ? amount : 0);
     if (collidesWithTerrain(nextX, nextY)) return;
+    if (exitGate.openAmount < 0.98 && boxesOverlap(
+      nextX,
+      nextY,
+      player.radius,
+      exitGate.x,
+      exitGate.y,
+      Math.min(exitGate.width, exitGate.height) / 2
+    )) return;
     const touchedMirrors = mirrors.filter(mirror => mirrorOverlapsPlayer(mirror, nextX, nextY));
     if (touchedMirrors.some(mirror => {
       if (!mirror.track) return true;
@@ -574,6 +632,7 @@
     syncMirrorClones();
     updateCloneSolidity();
     updatePlates();
+    updateExitGate(delta);
   }
 
   function frame(timestamp) {
