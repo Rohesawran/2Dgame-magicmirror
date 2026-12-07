@@ -42,6 +42,7 @@
   }];
   const plates = [{ x: 672, y: 288, halfWidth: 18, halfHeight: 18, active: false }];
   const exitGate = { x: 864, y: 288, width: 48, height: 64, openAmount: 0, unlocked: false, complete: false };
+  const telemetry = { level: 1, maxClones: 2, mirrorMoves: 0, rotations: 0 };
   let clones = [];
 
   window.addEventListener('keydown', event => {
@@ -221,6 +222,7 @@
       .sort((a, b) => a.distance - b.distance)[0];
     if (!mirror) return;
     mirror.candidate.angle = (mirror.candidate.angle + increment) % (Math.PI * 2);
+    telemetry.rotations += 1;
     status.textContent = `MIRROR ROTATED · ${Math.round(increment * 180 / Math.PI)}°`;
   }
 
@@ -485,6 +487,37 @@
     });
   }
 
+  function drawTelemetryBar() {
+    const x = 204;
+    const y = 8;
+    const width = 616;
+    context.save();
+    context.fillStyle = 'rgba(17, 22, 32, 0.84)';
+    context.strokeStyle = 'rgba(166, 190, 213, 0.2)';
+    context.lineWidth = 1;
+    context.beginPath();
+    context.roundRect(x, y, width, 48, 7);
+    context.fill();
+    context.stroke();
+    const platesLit = plates.filter(plate => plate.active).length;
+    const entries = [
+      [`LEVEL ${telemetry.level}`, x + 17],
+      [`CLONES ${clones.length}/${telemetry.maxClones}`, x + 137],
+      [`MIRROR ${telemetry.mirrorMoves}M · ${telemetry.rotations}R`, x + 299],
+      [`PLATES ${platesLit}/${plates.length}`, x + 473]
+    ];
+    context.font = '10px Consolas, monospace';
+    entries.forEach(([label, labelX], index) => {
+      context.fillStyle = index === 3 && platesLit === plates.length ? '#92f0da' : '#c6cedb';
+      context.fillText(label, labelX, y + 28);
+      if (index < entries.length - 1) {
+        context.fillStyle = 'rgba(180, 193, 212, 0.2)';
+        context.fillRect(labelX + (index === 0 ? 99 : index === 1 ? 143 : 154), y + 12, 1, 24);
+      }
+    });
+    context.restore();
+  }
+
   function updatePlates() {
     plates.forEach(plate => {
       const plateHalf = Math.min(plate.halfWidth, plate.halfHeight);
@@ -567,6 +600,7 @@
     context.fillRect(canvas.width - 188, 14, 174, 26);
     context.fillStyle = plates.some(plate => plate.active) ? '#9bf3df' : '#aab2c3';
     context.fillText(`PLATE ${plates.some(plate => plate.active) ? 'WEIGHTED' : 'WAITING'}`, canvas.width - 177, 31);
+    drawTelemetryBar();
     drawCloneTethers();
     drawExitGate();
     mirrors.forEach(drawMirror);
@@ -599,8 +633,13 @@
       return mirrors.some(other => other !== mirror && boxesOverlap(mirrorX, mirrorY, 12, other.x, other.y, 12));
     })) return;
     touchedMirrors.forEach(mirror => {
+      const previousColumn = Math.floor(mirror.x / TILE);
+      const previousRow = Math.floor(mirror.y / TILE);
       if (axis === 'x') mirror.x += amount;
       else mirror.y += amount;
+      if (Math.floor(mirror.x / TILE) !== previousColumn || Math.floor(mirror.y / TILE) !== previousRow) {
+        telemetry.mirrorMoves += 1;
+      }
     });
     const touched = blocks.filter(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF));
     if (touched.some(block => !canMoveBlock(
