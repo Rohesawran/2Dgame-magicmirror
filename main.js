@@ -136,6 +136,7 @@
   const plates = [];
   const exitGate = { x: 864, y: 288, width: 48, height: 64, openAmount: 0, unlocked: false, complete: false };
   const telemetry = { level: 1, maxClones: 2, mirrorMoves: 0, maxMirrorMoves: 8, rotations: 0, maxRotations: 8 };
+  const undoStack = [];
   let currentLevelIndex = 0;
   let clones = [];
   let reflections = [];
@@ -177,8 +178,44 @@
     clones = [];
     reflections = [];
     outOfFocus = [];
+    undoStack.length = 0;
     gameTime = 0;
     keys.clear();
+  }
+
+  function captureUndo() {
+    undoStack.push({
+      player: { x: player.x, y: player.y },
+      blocks: blocks.map(block => ({ ...block })),
+      mirrors: mirrors.map(mirror => ({ ...mirror })),
+      mirrorMoves: telemetry.mirrorMoves,
+      rotations: telemetry.rotations
+    });
+    if (undoStack.length > 100) undoStack.shift();
+  }
+
+  function undo() {
+    const snapshot = undoStack.pop();
+    if (!snapshot) {
+      status.textContent = 'NOTHING TO UNDO';
+      return;
+    }
+    player.x = snapshot.player.x;
+    player.y = snapshot.player.y;
+    blocks.splice(0, blocks.length, ...snapshot.blocks.map(block => ({ ...block })));
+    mirrors.splice(0, mirrors.length, ...snapshot.mirrors.map(mirror => ({ ...mirror })));
+    telemetry.mirrorMoves = snapshot.mirrorMoves;
+    telemetry.rotations = snapshot.rotations;
+    syncMirrorClones();
+    updateCloneSolidity();
+    updatePlates();
+    updateExitGate(STEP);
+    status.textContent = `UNDO · ${undoStack.length} STEPS LEFT`;
+  }
+
+  function resetLevel() {
+    loadLevel(currentLevelIndex);
+    status.textContent = 'CHAMBER RESET';
   }
 
   loadLevel(0);
@@ -187,6 +224,11 @@
     const key = event.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
       event.preventDefault();
+    }
+    if (!event.repeat && key === 'z') undo();
+    else if (!event.repeat && key === 'r') resetLevel();
+    else if (!event.repeat && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+      captureUndo();
     }
     keys.add(key);
     if (!event.repeat && key === 'e') handleMirrorRotation(Math.PI / 4);
@@ -375,6 +417,7 @@
       status.textContent = 'ROTATION LIMIT REACHED';
       return;
     }
+    captureUndo();
     mirror.candidate.angle = (mirror.candidate.angle + increment) % (Math.PI * 2);
     telemetry.rotations += 1;
     status.textContent = `MIRROR ROTATED · ${Math.round(increment * 180 / Math.PI)}°`;
