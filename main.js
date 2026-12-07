@@ -170,8 +170,20 @@
 
   function drawClone(clone) {
     context.save();
-    context.globalAlpha = 0.72;
-    drawBlock(clone);
+    if (clone.isSolid) {
+      context.globalAlpha = 0.76;
+      drawBlock(clone);
+    } else {
+      context.translate(clone.x, clone.y);
+      context.rotate(clone.angle);
+      context.fillStyle = 'rgba(190, 113, 226, 0.13)';
+      context.fillRect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
+      context.strokeStyle = '#d27bea';
+      context.lineWidth = 2;
+      context.setLineDash([5, 4]);
+      context.strokeRect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
+      context.setLineDash([]);
+    }
     context.restore();
   }
 
@@ -274,6 +286,18 @@
         type: object.type,
         angle: Math.atan2(directionY - 2 * dot * normalY, directionX - 2 * dot * normalX)
       };
+    });
+  }
+
+  function updateCloneSolidity() {
+    clones.forEach(clone => {
+      const overlapsBlock = blocks.some(block =>
+        block !== clone.parent && boxesOverlap(clone.x, clone.y, BLOCK_HALF, block.x, block.y, BLOCK_HALF)
+      );
+      const overlapsClone = clones.some(other =>
+        other !== clone && other.isSolid && boxesOverlap(clone.x, clone.y, BLOCK_HALF, other.x, other.y, BLOCK_HALF)
+      );
+      clone.isSolid = !blockHitsTerrain(clone.x, clone.y) && !overlapsBlock && !overlapsClone;
     });
   }
 
@@ -395,6 +419,7 @@
     movePlayerAxis(dx, 'x');
     movePlayerAxis(dy, 'y');
     syncMirrorClones();
+    updateCloneSolidity();
   }
 
   function frame(timestamp) {
