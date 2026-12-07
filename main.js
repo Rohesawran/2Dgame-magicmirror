@@ -29,14 +29,16 @@
   let fps = 0;
   const keys = new Set();
   const player = { x: 160, y: 288, radius: 16, speed: 190 };
-  const blocks = [{ x: 288, y: 288, type: 'block', angle: 0 }];
+  const blocks = [{ id: 'rune-1', x: 288, y: 288, type: 'block', angle: 0 }];
   const mirrors = [{
+    id: 'mirror-1',
     x: 480,
     y: 288,
     width: 64,
     angle: Math.PI,
     track: true
   }];
+  let clones = [];
 
   window.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
@@ -166,6 +168,13 @@
     context.restore();
   }
 
+  function drawClone(clone) {
+    context.save();
+    context.globalAlpha = 0.72;
+    drawBlock(clone);
+    context.restore();
+  }
+
   function drawMirror(mirror) {
     const normalX = Math.cos(mirror.angle);
     const normalY = Math.sin(mirror.angle);
@@ -246,6 +255,26 @@
       });
     });
     return reflections;
+  }
+
+  function syncMirrorClones() {
+    clones = getReflections().map(reflection => {
+      const { mirror, object, x, y } = reflection;
+      const normalX = Math.cos(mirror.angle);
+      const normalY = Math.sin(mirror.angle);
+      const directionX = Math.cos(object.angle);
+      const directionY = Math.sin(object.angle);
+      const dot = directionX * normalX + directionY * normalY;
+      return {
+        id: `${mirror.id}:${object.id}`,
+        parent: object,
+        mirror,
+        x,
+        y,
+        type: object.type,
+        angle: Math.atan2(directionY - 2 * dot * normalY, directionX - 2 * dot * normalX)
+      };
+    });
   }
 
   function drawReflectionDebug(reflections) {
@@ -331,6 +360,7 @@
     context.font = '12px Consolas, monospace';
     context.fillText(`FRAME ${frames}  ·  ${fps} FPS`, 23, 31);
     mirrors.forEach(drawMirror);
+    clones.forEach(drawClone);
     blocks.forEach(drawBlock);
     drawPlayer();
   }
@@ -364,6 +394,7 @@
     dy = (dy / magnitude) * player.speed * delta;
     movePlayerAxis(dx, 'x');
     movePlayerAxis(dy, 'y');
+    syncMirrorClones();
   }
 
   function frame(timestamp) {
