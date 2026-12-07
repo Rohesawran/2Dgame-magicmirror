@@ -1,1 +1,29 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11131b">
+  <title>Mirrorbound — The Glass Chamber</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell" aria-label="Mirrorbound game">
+    <header class="game-heading">
+      <div>
+        <p class="eyebrow">A reflective puzzle chamber</p>
+        <h1>Mirrorbound</h1>
+      </div>
+      <p class="heading-note">THE GLASS CHAMBER <span>·</span> 01</p>
+    </header>
+    <div class="canvas-frame">
+      <canvas id="game" width="1024" height="640" aria-label="Mirrorbound game canvas"></canvas>
+    </div>
+    <footer class="game-footer">
+      <span>Find the path through the looking glass.</span>
+      <span id="status">CHAMBER INITIALIZING</span>
+    </footer>
+  </main>
+  <script src="main.js"></script>
+</body>
+</html>
