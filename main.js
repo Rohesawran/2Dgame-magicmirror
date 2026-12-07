@@ -47,6 +47,8 @@
       event.preventDefault();
     }
     keys.add(key);
+    if (!event.repeat && key === 'e') handleMirrorRotation(Math.PI / 4);
+    if (!event.repeat && key === ' ') handleMirrorRotation(Math.PI / 2);
   });
   window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
   window.addEventListener('blur', () => keys.clear());
@@ -144,7 +146,28 @@
 
   function canMoveBlock(block, x, y) {
     if (blockHitsTerrain(x, y)) return false;
+    if (mirrors.some(mirror => boxesOverlap(x, y, BLOCK_HALF, mirror.x, mirror.y, 12))) return false;
     return blocks.every(other => other === block || !boxesOverlap(x, y, BLOCK_HALF, other.x, other.y, BLOCK_HALF));
+  }
+
+  function mirrorOverlapsPlayer(mirror, x, y) {
+    const normalX = Math.cos(mirror.angle);
+    const normalY = Math.sin(mirror.angle);
+    const offsetX = x - mirror.x;
+    const offsetY = y - mirror.y;
+    const normalDistance = Math.abs(offsetX * normalX + offsetY * normalY);
+    const tangentDistance = Math.abs(offsetX * -normalY + offsetY * normalX);
+    return normalDistance < player.radius + 8 && tangentDistance < mirror.width / 2 + player.radius;
+  }
+
+  function handleMirrorRotation(increment) {
+    const mirror = mirrors
+      .map(candidate => ({ candidate, distance: Math.hypot(candidate.x - player.x, candidate.y - player.y) }))
+      .filter(entry => entry.distance <= 82)
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (!mirror) return;
+    mirror.candidate.angle = (mirror.candidate.angle + increment) % (Math.PI * 2);
+    status.textContent = `MIRROR ROTATED · ${Math.round(increment * 180 / Math.PI)}°`;
   }
 
   function drawBlock(block) {
@@ -465,6 +488,21 @@
     const nextX = player.x + (axis === 'x' ? amount : 0);
     const nextY = player.y + (axis === 'y' ? amount : 0);
     if (collidesWithTerrain(nextX, nextY)) return;
+    const touchedMirrors = mirrors.filter(mirror => mirrorOverlapsPlayer(mirror, nextX, nextY));
+    if (touchedMirrors.some(mirror => {
+      if (!mirror.track) return true;
+      const mirrorX = mirror.x + (axis === 'x' ? amount : 0);
+      const mirrorY = mirror.y + (axis === 'y' ? amount : 0);
+      const trackColumn = Math.floor(mirrorX / TILE);
+      const trackRow = Math.floor(mirrorY / TILE);
+      if (tileAt(trackColumn, trackRow) !== 3) return true;
+      if (blocks.some(block => boxesOverlap(mirrorX, mirrorY, 12, block.x, block.y, BLOCK_HALF))) return true;
+      return mirrors.some(other => other !== mirror && boxesOverlap(mirrorX, mirrorY, 12, other.x, other.y, 12));
+    })) return;
+    touchedMirrors.forEach(mirror => {
+      if (axis === 'x') mirror.x += amount;
+      else mirror.y += amount;
+    });
     const touched = blocks.filter(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF));
     if (touched.some(block => !canMoveBlock(
       block,
