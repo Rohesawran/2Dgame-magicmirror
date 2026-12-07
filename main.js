@@ -218,6 +218,57 @@
     ];
   }
 
+  function reflectionFor(mirror, object) {
+    const normalX = Math.cos(mirror.angle);
+    const normalY = Math.sin(mirror.angle);
+    const offsetX = object.x - mirror.x;
+    const offsetY = object.y - mirror.y;
+    const distance = offsetX * normalX + offsetY * normalY;
+    const lateral = offsetX * -normalY + offsetY * normalX;
+    const objectRadius = object.type === 'player' ? player.radius : BLOCK_HALF;
+    if (distance <= 0 || distance > 390 || Math.abs(lateral) > mirror.width / 2 + distance * 0.26 + objectRadius) {
+      return null;
+    }
+    return {
+      x: object.x - 2 * distance * normalX,
+      y: object.y - 2 * distance * normalY,
+      distance,
+      lateral
+    };
+  }
+
+  function getReflections() {
+    const reflections = [];
+    mirrors.forEach(mirror => {
+      blocks.forEach(object => {
+        const point = reflectionFor(mirror, object);
+        if (point) reflections.push({ mirror, object, ...point });
+      });
+    });
+    return reflections;
+  }
+
+  function drawReflectionDebug(reflections) {
+    context.save();
+    context.font = '10px Consolas, monospace';
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    reflections.forEach(reflection => {
+      const { x, y } = reflection;
+      context.strokeStyle = '#e49dff';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x - 7, y);
+      context.lineTo(x + 7, y);
+      context.moveTo(x, y - 7);
+      context.lineTo(x, y + 7);
+      context.stroke();
+      context.fillStyle = '#f0d7ff';
+      context.fillText(`${Math.round(x)}, ${Math.round(y)}`, x + 10, y - 10);
+    });
+    context.restore();
+  }
+
   function drawSightlines() {
     mirrors.forEach(mirror => {
       const points = mirrorFrustum(mirror);
@@ -273,6 +324,7 @@
     }
 
     drawSightlines();
+    drawReflectionDebug(getReflections());
     context.fillStyle = 'rgba(9, 12, 19, 0.78)';
     context.fillRect(14, 14, 176, 26);
     context.fillStyle = '#b7c1d5';
