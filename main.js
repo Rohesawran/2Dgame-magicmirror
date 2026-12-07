@@ -11,14 +11,14 @@
   const BLOCK_HALF = 20;
   const level = [
     '1111111111111111',
-    '1000000000000001',
-    '1000000000000001',
-    '1000000000000001',
+    '1000000020000001',
+    '1000000020000001',
+    '1000000020000001',
     '1000003333000001',
     '1000002222000001',
-    '1000000000000001',
-    '1000000000000001',
-    '1000000000000001',
+    '1000000020000001',
+    '1000000020000001',
+    '1000000020000001',
     '1111111111111111'
   ].map(row => [...row].map(Number));
 
@@ -39,6 +39,7 @@
     angle: Math.PI,
     track: true
   }];
+  const plates = [{ x: 672, y: 288, halfWidth: 18, halfHeight: 18, active: false }];
   let clones = [];
 
   window.addEventListener('keydown', event => {
@@ -95,6 +96,26 @@
     context.strokeStyle = 'rgba(132, 150, 178, 0.12)';
     context.lineWidth = 1;
     context.strokeRect(x + 8, y + 8, TILE - 16, TILE - 16);
+  }
+
+  function drawPlate(plate) {
+    context.save();
+    context.translate(plate.x, plate.y);
+    if (plate.active) {
+      context.shadowColor = '#7cebd5';
+      context.shadowBlur = 22;
+    }
+    context.fillStyle = plate.active ? '#38685f' : '#303641';
+    context.fillRect(-21, -21, 42, 42);
+    context.shadowBlur = 0;
+    context.fillStyle = plate.active ? '#8df3dc' : '#737b8c';
+    context.fillRect(-17, -17, 34, 34);
+    context.fillStyle = plate.active ? '#3d8d80' : '#444b59';
+    context.fillRect(-12, -12, 24, 24);
+    context.strokeStyle = plate.active ? '#d2fff1' : '#a2aab8';
+    context.lineWidth = 2;
+    context.strokeRect(-9, -9, 18, 18);
+    context.restore();
   }
 
   function drawTrack(x, y) {
@@ -431,6 +452,20 @@
     });
   }
 
+  function updatePlates() {
+    plates.forEach(plate => {
+      const plateHalf = Math.min(plate.halfWidth, plate.halfHeight);
+      const playerWeight = boxesOverlap(player.x, player.y, player.radius, plate.x, plate.y, plateHalf);
+      const blockWeight = blocks.some(block =>
+        boxesOverlap(block.x, block.y, BLOCK_HALF, plate.x, plate.y, plateHalf)
+      );
+      const cloneWeight = clones.some(clone =>
+        clone.isSolid && boxesOverlap(clone.x, clone.y, BLOCK_HALF, plate.x, plate.y, plateHalf)
+      );
+      plate.active = playerWeight || blockWeight || cloneWeight;
+    });
+  }
+
   function drawPlayer() {
     context.save();
     context.translate(player.x, player.y);
@@ -470,6 +505,7 @@
       }
     }
 
+    plates.forEach(drawPlate);
     drawSightlines();
     drawReflectionDebug(getReflections());
     context.fillStyle = 'rgba(9, 12, 19, 0.78)';
@@ -477,6 +513,10 @@
     context.fillStyle = '#b7c1d5';
     context.font = '12px Consolas, monospace';
     context.fillText(`FRAME ${frames}  ·  ${fps} FPS`, 23, 31);
+    context.fillStyle = plates.some(plate => plate.active) ? 'rgba(24, 62, 56, 0.88)' : 'rgba(9, 12, 19, 0.78)';
+    context.fillRect(canvas.width - 188, 14, 174, 26);
+    context.fillStyle = plates.some(plate => plate.active) ? '#9bf3df' : '#aab2c3';
+    context.fillText(`PLATE ${plates.some(plate => plate.active) ? 'WEIGHTED' : 'WAITING'}`, canvas.width - 177, 31);
     drawCloneTethers();
     mirrors.forEach(drawMirror);
     clones.forEach(drawClone);
@@ -531,6 +571,7 @@
     movePlayerAxis(dy, 'y');
     syncMirrorClones();
     updateCloneSolidity();
+    updatePlates();
   }
 
   function frame(timestamp) {
