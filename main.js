@@ -137,6 +137,7 @@
   const exitGate = { x: 864, y: 288, width: 48, height: 64, openAmount: 0, unlocked: false, complete: false };
   const telemetry = { level: 1, maxClones: 2, mirrorMoves: 0, maxMirrorMoves: 8, rotations: 0, maxRotations: 8 };
   const undoStack = [];
+  const particles = [];
   let currentLevelIndex = 0;
   let clones = [];
   let reflections = [];
@@ -178,6 +179,7 @@
     clones = [];
     reflections = [];
     outOfFocus = [];
+    particles.length = 0;
     undoStack.length = 0;
     gameTime = 0;
     keys.clear();
@@ -216,6 +218,45 @@
   function resetLevel() {
     loadLevel(currentLevelIndex);
     status.textContent = 'CHAMBER RESET';
+  }
+
+  function emitParticles(x, y, count, color, speed, size) {
+    for (let index = 0; index < count; index += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const velocity = speed * (0.35 + Math.random() * 0.65);
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * velocity,
+        vy: Math.sin(angle) * velocity,
+        life: 0.35 + Math.random() * 0.45,
+        maxLife: 0.8,
+        size: size * (0.6 + Math.random() * 0.8),
+        color
+      });
+    }
+  }
+
+  function updateParticles(delta) {
+    particles.forEach(particle => {
+      particle.x += particle.vx * delta;
+      particle.y += particle.vy * delta;
+      particle.vy += 24 * delta;
+      particle.life -= delta;
+    });
+    for (let index = particles.length - 1; index >= 0; index -= 1) {
+      if (particles[index].life <= 0) particles.splice(index, 1);
+    }
+  }
+
+  function drawParticles() {
+    context.save();
+    particles.forEach(particle => {
+      context.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+      context.fillStyle = particle.color;
+      context.fillRect(particle.x, particle.y, particle.size, particle.size);
+    });
+    context.restore();
   }
 
   loadLevel(0);
@@ -420,6 +461,7 @@
     captureUndo();
     mirror.candidate.angle = (mirror.candidate.angle + increment) % (Math.PI * 2);
     telemetry.rotations += 1;
+    emitParticles(mirror.candidate.x, mirror.candidate.y, 10, '#c6a5ff', 58, 3);
     status.textContent = `MIRROR ROTATED · ${Math.round(increment * 180 / Math.PI)}°`;
   }
 
@@ -697,8 +739,9 @@
   }
 
   function syncMirrorClones() {
+    const previousClones = clones;
     reflections = getReflections();
-    clones = reflections.map(reflection => {
+    const nextClones = reflections.map(reflection => {
       const { mirror, object, x, y } = reflection;
       const normalX = Math.cos(mirror.angle);
       const normalY = Math.sin(mirror.angle);
@@ -717,6 +760,18 @@
         variantIndex: reflection.variantIndex
       };
     });
+    const nextIds = new Set(nextClones.map(clone => clone.id));
+    nextClones.forEach(clone => {
+      if (!previousClones.some(previous => previous.id === clone.id)) {
+        emitParticles(clone.x, clone.y, 14, clone.polarity < 0 ? '#cb91ff' : '#82f7ed', 76, 3);
+      }
+    });
+    previousClones.forEach(clone => {
+      if (!nextIds.has(clone.id)) {
+        emitParticles(clone.x, clone.y, 12, '#d78fff', 64, 3);
+      }
+    });
+    clones = nextClones;
   }
 
   function updateCloneSolidity() {
@@ -852,7 +907,11 @@
   }
 
   function updateExitGate(delta) {
+    const wasUnlocked = exitGate.unlocked;
     exitGate.unlocked = plates.length > 0 && plates.every(plate => plate.active);
+    if (!wasUnlocked && exitGate.unlocked) {
+      emitParticles(exitGate.x, exitGate.y, 24, '#8ef0d5', 92, 4);
+    }
     const target = exitGate.unlocked ? 1 : 0;
     exitGate.openAmount += Math.sign(target - exitGate.openAmount) * Math.min(Math.abs(target - exitGate.openAmount), delta * 1.8);
     if (exitGate.openAmount >= 0.98 && boxesOverlap(
@@ -913,6 +972,7 @@
     clones.forEach(drawClone);
     blocks.forEach(drawBlock);
     drawPlayer();
+    drawParticles();
   }
 
   function movePlayerAxis(amount, axis) {
@@ -946,6 +1006,7 @@
       else mirror.y += amount;
       if (Math.floor(mirror.x / TILE) !== previousColumn || Math.floor(mirror.y / TILE) !== previousRow) {
         telemetry.mirrorMoves += 1;
+        emitParticles(mirror.x, mirror.y, 8, '#b8c5cb', 42, 2);
       }
     });
     const touched = blocks.filter(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF));
@@ -966,6 +1027,7 @@
 
   function update(delta) {
     gameTime += delta;
+    updateParticles(delta);
     let dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
     let dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
     const magnitude = Math.hypot(dx, dy);
