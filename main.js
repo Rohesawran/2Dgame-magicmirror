@@ -9,6 +9,7 @@
   const ROWS = 10;
   const STEP = 1 / 60;
   const BLOCK_HALF = 20;
+  const OCCLUSION_GRACE = 0.075;
   const commonMap = [
     '1111111111111111',
     '1000000020000001',
@@ -139,6 +140,7 @@
   const undoStack = [];
   const particles = [];
   const audio = { context: null, muted: false, lastScrapeAt: -1 };
+  const reflectionVisibility = new Map();
   let currentLevelIndex = 0;
   let gameMode = 'title';
   let selectedLevel = 0;
@@ -183,6 +185,7 @@
     clones = [];
     reflections = [];
     outOfFocus = [];
+    reflectionVisibility.clear();
     particles.length = 0;
     audio.lastScrapeAt = -1;
     undoStack.length = 0;
@@ -791,12 +794,26 @@
     );
   }
 
+  function reflectionIsOccludedStably(mirror, object, distance, lateral) {
+    const key = `${mirror.id}:${object.id}`;
+    const state = reflectionVisibility.get(key) || { blockedSince: null, occluded: false };
+    if (reflectionIsOccluded(mirror, object, distance, lateral)) {
+      if (state.blockedSince === null) state.blockedSince = gameTime;
+      if (gameTime - state.blockedSince >= OCCLUSION_GRACE) state.occluded = true;
+    } else {
+      state.blockedSince = null;
+      state.occluded = false;
+    }
+    reflectionVisibility.set(key, state);
+    return state.occluded;
+  }
+
   function getReflections() {
     const groups = [];
     mirrors.forEach(mirror => {
       blocks.forEach(object => {
         const point = reflectionFor(mirror, object);
-        if (point && !reflectionIsOccluded(mirror, object, point.distance, point.lateral)) {
+        if (point && !reflectionIsOccludedStably(mirror, object, point.distance, point.lateral)) {
           const variants = mirror.type === 'prism' ? [-Math.PI / 6, Math.PI / 6] : [0];
           const group = variants.map((variantAngle, variantIndex) => {
             const offsetX = point.x - mirror.x;
@@ -841,7 +858,7 @@
       const directionY = Math.sin(object.angle);
       const dot = directionX * normalX + directionY * normalY;
       return {
-        id: `${mirror.id}:${object.id}`,
+        id: `${mirror.id}:${object.id}:${reflection.variantIndex}`,
         parent: object,
         mirror,
         x,
@@ -869,14 +886,25 @@
   }
 
   function updateCloneSolidity() {
-    clones.forEach(clone => {
-      const overlapsBlock = blocks.some(block =>
-        block !== clone.parent && boxesOverlap(clone.x, clone.y, BLOCK_HALF, block.x, block.y, BLOCK_HALF)
-      );
-      const overlapsClone = clones.some(other =>
-        other !== clone && other.isSolid && boxesOverlap(clone.x, clone.y, BLOCK_HALF, other.x, other.y, BLOCK_HALF)
-      );
-      clone.isSolid = !blockHitsTerrain(clone.x, clone.y, clone.type === 'bridge') && !overlapsBlock && !overlapsClone;
+    const valid = clones.map(clone =>
+      !blockHitsTerrain(clone.x, clone.y, clone.type === 'bridge') &&
+      !blocks.some(block => boxesOverlap(clone.x, clone.y, BLOCK_HALF, block.x, block.y, BLOCK_HALF))
+    );
+    const overlaps = clones.map(() => false);
+    for (let first = 0; first < clones.length; first += 1) {
+      if (!valid[first]) continue;
+      for (let second = first + 1; second < clones.length; second += 1) {
+        if (
+          valid[second] &&
+          boxesOverlap(clones[first].x, clones[first].y, BLOCK_HALF, clones[second].x, clones[second].y, BLOCK_HALF)
+        ) {
+          overlaps[first] = true;
+          overlaps[second] = true;
+        }
+      }
+    }
+    clones.forEach((clone, index) => {
+      clone.isSolid = valid[index] && !overlaps[index];
     });
   }
 
@@ -1255,6 +1283,12 @@
       if (blocks.some(block => boxesOverlap(mirrorX, mirrorY, 12, block.x, block.y, BLOCK_HALF))) return true;
       return mirrors.some(other => other !== mirror && boxesOverlap(mirrorX, mirrorY, 12, other.x, other.y, 12));
     })) return;
+    const touched = blocks.filter(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF));
+    if (touched.some(block => !canMoveBlock(
+      block,
+      block.x + (axis === 'x' ? amount : 0),
+      block.y + (axis === 'y' ? amount : 0)
+    ))) return;
     touchedMirrors.forEach(mirror => {
       const previousColumn = Math.floor(mirror.x / TILE);
       const previousRow = Math.floor(mirror.y / TILE);
@@ -1266,12 +1300,6 @@
         playScrape();
       }
     });
-    const touched = blocks.filter(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF));
-    if (touched.some(block => !canMoveBlock(
-      block,
-      block.x + (axis === 'x' ? amount : 0),
-      block.y + (axis === 'y' ? amount : 0)
-    ))) return;
     touched.forEach(block => {
       if (axis === 'x') block.x += amount;
       else block.y += amount;
