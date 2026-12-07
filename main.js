@@ -27,6 +27,7 @@
   let frames = 0;
   let fpsElapsed = 0;
   let fps = 0;
+  let gameTime = 0;
   const keys = new Set();
   const player = { x: 160, y: 288, radius: 16, speed: 190 };
   const blocks = [{ id: 'rune-1', x: 288, y: 288, type: 'block', angle: 0 }];
@@ -172,7 +173,22 @@
     context.save();
     if (clone.isSolid) {
       context.globalAlpha = 0.76;
+      context.shadowColor = '#52e7ef';
+      context.shadowBlur = 18;
       drawBlock(clone);
+      context.shadowBlur = 0;
+      context.translate(clone.x, clone.y);
+      context.rotate(clone.angle);
+      context.fillStyle = 'rgba(80, 237, 241, 0.14)';
+      context.fillRect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
+      context.beginPath();
+      context.rect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
+      context.clip();
+      context.fillStyle = 'rgba(161, 255, 255, 0.55)';
+      const offset = (gameTime * 24) % 6;
+      for (let y = -BLOCK_HALF + offset; y < BLOCK_HALF; y += 6) {
+        context.fillRect(-BLOCK_HALF, y, BLOCK_HALF * 2, 1);
+      }
     } else {
       context.translate(clone.x, clone.y);
       context.rotate(clone.angle);
@@ -184,6 +200,23 @@
       context.strokeRect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
       context.setLineDash([]);
     }
+    context.restore();
+  }
+
+  function drawCloneTethers() {
+    context.save();
+    context.strokeStyle = 'rgba(103, 226, 236, 0.55)';
+    context.lineWidth = 1.5;
+    context.setLineDash([5, 7]);
+    context.lineDashOffset = -gameTime * 12;
+    clones.forEach(clone => {
+      context.globalAlpha = clone.isSolid ? 0.8 : 0.22;
+      context.beginPath();
+      context.moveTo(clone.parent.x, clone.parent.y);
+      context.lineTo(clone.x, clone.y);
+      context.stroke();
+    });
+    context.setLineDash([]);
     context.restore();
   }
 
@@ -421,6 +454,7 @@
     context.fillStyle = '#b7c1d5';
     context.font = '12px Consolas, monospace';
     context.fillText(`FRAME ${frames}  ·  ${fps} FPS`, 23, 31);
+    drawCloneTethers();
     mirrors.forEach(drawMirror);
     clones.forEach(drawClone);
     blocks.forEach(drawBlock);
@@ -448,6 +482,7 @@
   }
 
   function update(delta) {
+    gameTime += delta;
     let dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
     let dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
     const magnitude = Math.hypot(dx, dy);
