@@ -138,6 +138,7 @@
   const telemetry = { level: 1, maxClones: 2, mirrorMoves: 0, maxMirrorMoves: 8, rotations: 0, maxRotations: 8 };
   const undoStack = [];
   const particles = [];
+  const audio = { context: null, muted: false, lastScrapeAt: -1 };
   let currentLevelIndex = 0;
   let clones = [];
   let reflections = [];
@@ -180,6 +181,7 @@
     reflections = [];
     outOfFocus = [];
     particles.length = 0;
+    audio.lastScrapeAt = -1;
     undoStack.length = 0;
     gameTime = 0;
     keys.clear();
@@ -259,6 +261,46 @@
     context.restore();
   }
 
+  function ensureAudioContext() {
+    if (audio.context) return;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) return;
+    audio.context = new AudioContextConstructor();
+    audio.context.resume();
+  }
+
+  function playTone(frequency, duration, waveform, volume, endingFrequency) {
+    if (audio.muted || !audio.context) return;
+    const now = audio.context.currentTime;
+    const oscillator = audio.context.createOscillator();
+    const envelope = audio.context.createGain();
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    if (endingFrequency) {
+      oscillator.frequency.exponentialRampToValueAtTime(endingFrequency, now + duration);
+    }
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.exponentialRampToValueAtTime(volume, now + Math.min(0.025, duration / 3));
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    oscillator.connect(envelope);
+    envelope.connect(audio.context.destination);
+    oscillator.start(now);
+    oscillator.stop(now + duration + 0.01);
+  }
+
+  function playScrape() {
+    if (gameTime - audio.lastScrapeAt < 0.12) return;
+    audio.lastScrapeAt = gameTime;
+    playTone(145, 0.12, 'triangle', 0.025, 82);
+  }
+
+  function toggleMute() {
+    ensureAudioContext();
+    audio.muted = !audio.muted;
+    status.textContent = audio.muted ? 'AUDIO MUTED' : 'AUDIO RESTORED';
+    if (!audio.muted) playTone(520, 0.1, 'sine', 0.025, 740);
+  }
+
   loadLevel(0);
 
   window.addEventListener('keydown', event => {
@@ -266,6 +308,8 @@
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
       event.preventDefault();
     }
+    if (!event.repeat && key === 'm') toggleMute();
+    else if (!event.repeat) ensureAudioContext();
     if (!event.repeat && key === 'z') undo();
     else if (!event.repeat && key === 'r') resetLevel();
     else if (!event.repeat && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
@@ -462,6 +506,7 @@
     mirror.candidate.angle = (mirror.candidate.angle + increment) % (Math.PI * 2);
     telemetry.rotations += 1;
     emitParticles(mirror.candidate.x, mirror.candidate.y, 10, '#c6a5ff', 58, 3);
+    playTone(420, 0.18, 'sine', 0.04, 680);
     status.textContent = `MIRROR ROTATED · ${Math.round(increment * 180 / Math.PI)}°`;
   }
 
@@ -764,11 +809,13 @@
     nextClones.forEach(clone => {
       if (!previousClones.some(previous => previous.id === clone.id)) {
         emitParticles(clone.x, clone.y, 14, clone.polarity < 0 ? '#cb91ff' : '#82f7ed', 76, 3);
+        playTone(clone.polarity < 0 ? 390 : 660, 0.18, 'sine', 0.025, clone.polarity < 0 ? 260 : 990);
       }
     });
     previousClones.forEach(clone => {
       if (!nextIds.has(clone.id)) {
         emitParticles(clone.x, clone.y, 12, '#d78fff', 64, 3);
+        playTone(185, 0.24, 'triangle', 0.035, 92);
       }
     });
     clones = nextClones;
@@ -911,6 +958,9 @@
     exitGate.unlocked = plates.length > 0 && plates.every(plate => plate.active);
     if (!wasUnlocked && exitGate.unlocked) {
       emitParticles(exitGate.x, exitGate.y, 24, '#8ef0d5', 92, 4);
+      playTone(392, 0.55, 'sine', 0.045);
+      playTone(494, 0.6, 'sine', 0.035);
+      playTone(659, 0.7, 'sine', 0.03);
     }
     const target = exitGate.unlocked ? 1 : 0;
     exitGate.openAmount += Math.sign(target - exitGate.openAmount) * Math.min(Math.abs(target - exitGate.openAmount), delta * 1.8);
@@ -964,7 +1014,11 @@
     context.fillStyle = plates.some(plate => plate.active) ? 'rgba(24, 62, 56, 0.88)' : 'rgba(9, 12, 19, 0.78)';
     context.fillRect(canvas.width - 188, 14, 174, 26);
     context.fillStyle = plates.some(plate => plate.active) ? '#9bf3df' : '#aab2c3';
-    context.fillText(`PLATE ${plates.some(plate => plate.active) ? 'WEIGHTED' : 'WAITING'}`, canvas.width - 177, 31);
+    context.fillText(
+      `PLATE ${plates.filter(plate => plate.active).length}/${plates.length}${audio.muted ? ' · MUTE' : ''}`,
+      canvas.width - 177,
+      31
+    );
     drawTelemetryBar();
     drawCloneTethers();
     drawExitGate();
@@ -1007,6 +1061,7 @@
       if (Math.floor(mirror.x / TILE) !== previousColumn || Math.floor(mirror.y / TILE) !== previousRow) {
         telemetry.mirrorMoves += 1;
         emitParticles(mirror.x, mirror.y, 8, '#b8c5cb', 42, 2);
+        playScrape();
       }
     });
     const touched = blocks.filter(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF));
@@ -1018,6 +1073,7 @@
     touched.forEach(block => {
       if (axis === 'x') block.x += amount;
       else block.y += amount;
+      playScrape();
     });
     if (!blocks.some(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF))) {
       player.x = nextX;
