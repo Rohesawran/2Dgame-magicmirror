@@ -564,11 +564,12 @@
     let dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
     let dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
     const magnitude = Math.hypot(dx, dy);
-    if (magnitude === 0) return;
-    dx = (dx / magnitude) * player.speed * delta;
-    dy = (dy / magnitude) * player.speed * delta;
-    movePlayerAxis(dx, 'x');
-    movePlayerAxis(dy, 'y');
+    if (magnitude > 0) {
+      dx = (dx / magnitude) * player.speed * delta;
+      dy = (dy / magnitude) * player.speed * delta;
+      movePlayerAxis(dx, 'x');
+      movePlayerAxis(dy, 'y');
+    }
     syncMirrorClones();
     updateCloneSolidity();
     updatePlates();
