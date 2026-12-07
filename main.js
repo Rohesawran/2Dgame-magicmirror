@@ -2,7 +2,12 @@
   'use strict';
 
   const canvas = document.getElementById('game');
-  const context = canvas.getContext('2d');
+  const mainContext = canvas.getContext('2d');
+  let context = mainContext;
+  const roomLayer = document.createElement('canvas');
+  roomLayer.width = canvas.width;
+  roomLayer.height = canvas.height;
+  const roomContext = roomLayer.getContext('2d');
   const status = document.getElementById('status');
   const TILE = 64;
   const COLUMNS = 16;
@@ -154,6 +159,7 @@
     if (!definition) return;
     currentLevelIndex = index;
     level = definition.tiles.map(row => [...row].map(Number));
+    buildRoomCache();
     player.x = definition.spawn.x;
     player.y = definition.spawn.y;
     blocks.splice(0, blocks.length, ...definition.blocks.map(block => ({ ...block })));
@@ -375,6 +381,29 @@
   function tileAt(column, row) {
     if (column < 0 || row < 0 || column >= COLUMNS || row >= ROWS) return 1;
     return level[row][column];
+  }
+
+  function buildRoomCache() {
+    const previousContext = context;
+    context = roomContext;
+    try {
+      context.clearRect(0, 0, roomLayer.width, roomLayer.height);
+      context.fillStyle = '#171a24';
+      context.fillRect(0, 0, roomLayer.width, roomLayer.height);
+      for (let row = 0; row < ROWS; row += 1) {
+        for (let column = 0; column < COLUMNS; column += 1) {
+          const x = column * TILE;
+          const y = row * TILE;
+          const tile = tileAt(column, row);
+          if (tile === 1) drawWall(x, y);
+          else if (tile === 2) drawPit(x, y);
+          else if (tile === 3) drawTrack(x, y);
+          else drawFloor(x, y, column, row);
+        }
+      }
+    } finally {
+      context = previousContext;
+    }
   }
 
   function drawFloor(x, y, column, row) {
@@ -1217,20 +1246,7 @@
   }
 
   function render() {
-    context.fillStyle = '#171a24';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    for (let row = 0; row < ROWS; row += 1) {
-      for (let column = 0; column < COLUMNS; column += 1) {
-        const x = column * TILE;
-        const y = row * TILE;
-        const tile = tileAt(column, row);
-        if (tile === 1) drawWall(x, y);
-        else if (tile === 2) drawPit(x, y);
-        else if (tile === 3) drawTrack(x, y);
-        else drawFloor(x, y, column, row);
-      }
-    }
-
+    context.drawImage(roomLayer, 0, 0);
     plates.forEach(drawPlate);
     drawSightlines();
     drawReflectionDebug(reflections);

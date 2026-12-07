@@ -100,8 +100,15 @@ canvas {
   font-size: 9px;
 }
 
+.controls-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+}
+
 #status {
   color: #78cdd1;
+  white-space: nowrap;
 }
 
 @media (max-width: 600px) {
@@ -114,6 +121,9 @@ canvas {
   }
 
   .game-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
     font-size: 8px;
     letter-spacing: 0.08em;
   }
