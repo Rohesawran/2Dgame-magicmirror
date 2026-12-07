@@ -140,6 +140,9 @@
   const particles = [];
   const audio = { context: null, muted: false, lastScrapeAt: -1 };
   let currentLevelIndex = 0;
+  let gameMode = 'title';
+  let selectedLevel = 0;
+  let maxUnlockedLevel = 1;
   let clones = [];
   let reflections = [];
   let outOfFocus = [];
@@ -222,6 +225,35 @@
     status.textContent = 'CHAMBER RESET';
   }
 
+  function readProgress() {
+    try {
+      const saved = Number(window.localStorage.getItem('mirrorbound.maxUnlockedLevel'));
+      if (Number.isFinite(saved)) maxUnlockedLevel = Math.max(1, Math.min(levels.length, Math.floor(saved)));
+    } catch (error) {
+      status.textContent = 'PROGRESS STORAGE UNAVAILABLE';
+    }
+  }
+
+  function saveProgress(levelsUnlocked) {
+    maxUnlockedLevel = Math.max(maxUnlockedLevel, Math.min(levels.length, levelsUnlocked));
+    try {
+      window.localStorage.setItem('mirrorbound.maxUnlockedLevel', String(maxUnlockedLevel));
+    } catch (error) {
+      status.textContent = 'PROGRESS SAVE FAILED';
+    }
+  }
+
+  function startLevel(index) {
+    if (index < 0 || index >= maxUnlockedLevel) return;
+    selectedLevel = index;
+    loadLevel(index);
+    gameMode = 'playing';
+    syncMirrorClones();
+    updateCloneSolidity();
+    updatePlates();
+    updateExitGate(0);
+  }
+
   function emitParticles(x, y, count, color, speed, size) {
     for (let index = 0; index < count; index += 1) {
       const angle = Math.random() * Math.PI * 2;
@@ -302,11 +334,26 @@
   }
 
   loadLevel(0);
+  readProgress();
+  syncMirrorClones();
+  updateCloneSolidity();
+  updatePlates();
+  updateExitGate(0);
 
   window.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
       event.preventDefault();
+    }
+    if (gameMode !== 'playing') {
+      if (!event.repeat && key === 'm') toggleMute();
+      else if (!event.repeat) handleMenuKey(key);
+      return;
+    }
+    if (!event.repeat && key === 'escape') {
+      gameMode = 'paused';
+      keys.clear();
+      return;
     }
     if (!event.repeat && key === 'm') toggleMute();
     else if (!event.repeat) ensureAudioContext();
@@ -913,6 +960,164 @@
     context.restore();
   }
 
+  function drawMenuButton(rect, label, highlighted) {
+    context.fillStyle = highlighted ? 'rgba(107, 219, 209, 0.26)' : 'rgba(35, 43, 58, 0.9)';
+    context.strokeStyle = highlighted ? '#9aefe2' : 'rgba(165, 184, 207, 0.35)';
+    context.lineWidth = 1;
+    context.beginPath();
+    context.roundRect(rect.x, rect.y, rect.width, rect.height, 8);
+    context.fill();
+    context.stroke();
+    context.fillStyle = '#e9f4f3';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = '600 13px Manrope, sans-serif';
+    context.fillText(label, rect.x + rect.width / 2, rect.y + rect.height / 2);
+  }
+
+  function drawOverlay() {
+    if (gameMode === 'playing') return;
+    context.save();
+    context.fillStyle = 'rgba(7, 10, 17, 0.72)';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = 'rgba(20, 25, 37, 0.96)';
+    context.strokeStyle = 'rgba(158, 187, 210, 0.35)';
+    context.lineWidth = 1;
+    context.beginPath();
+    if (gameMode === 'select') context.roundRect(100, 82, 824, 470, 16);
+    else context.roundRect(252, 128, 520, 390, 16);
+    context.fill();
+    context.stroke();
+
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    if (gameMode === 'title') {
+      context.fillStyle = '#f1f3f8';
+      context.font = '700 38px Manrope, sans-serif';
+      context.fillText('MIRRORBOUND', 512, 213);
+      context.fillStyle = '#9ca9bb';
+      context.font = '13px Consolas, monospace';
+      context.fillText('SIX CHAMBERS · ONE REFLECTIVE PATH', 512, 255);
+      drawMenuButton({ x: 382, y: 337, width: 260, height: 54 }, 'BEGIN CHAMBER', true);
+      drawMenuButton({ x: 382, y: 407, width: 260, height: 46 }, 'LEVEL SELECT', false);
+      context.fillStyle = '#8893a6';
+      context.font = '11px Consolas, monospace';
+      context.fillText('ENTER TO BEGIN  ·  ESC TO PAUSE', 512, 482);
+    } else if (gameMode === 'select') {
+      context.fillStyle = '#f1f3f8';
+      context.font = '700 28px Manrope, sans-serif';
+      context.fillText('CHOOSE A CHAMBER', 512, 132);
+      levels.forEach((entry, index) => {
+        const column = index % 3;
+        const row = Math.floor(index / 3);
+        const rect = { x: 204 + column * 206, y: 190 + row * 112, width: 190, height: 82 };
+        const unlocked = index < maxUnlockedLevel;
+        drawMenuButton(rect, unlocked ? `${index + 1}. ${entry.name}` : `${index + 1}. LOCKED`, index === selectedLevel);
+        context.fillStyle = unlocked ? '#aab4c3' : '#6e7482';
+        context.font = '10px Consolas, monospace';
+        context.fillText(unlocked ? `PAR ${entry.par} MOVES` : 'CLEAR PREVIOUS', rect.x + rect.width / 2, rect.y + 61);
+      });
+      context.fillStyle = '#8994a8';
+      context.font = '11px Consolas, monospace';
+      context.fillText('ARROWS TO SELECT  ·  ENTER TO OPEN  ·  ESC TO RETURN', 512, 510);
+    } else if (gameMode === 'paused') {
+      context.fillStyle = '#f1f3f8';
+      context.font = '700 32px Manrope, sans-serif';
+      context.fillText('CHAMBER PAUSED', 512, 225);
+      context.fillStyle = '#aab4c3';
+      context.font = '13px Consolas, monospace';
+      context.fillText(`LEVEL ${telemetry.level} · ${levels[currentLevelIndex].name}`, 512, 271);
+      drawMenuButton({ x: 382, y: 318, width: 260, height: 50 }, 'RESUME', true);
+      drawMenuButton({ x: 382, y: 382, width: 260, height: 46 }, 'RESTART CHAMBER', false);
+      drawMenuButton({ x: 382, y: 442, width: 260, height: 42 }, 'TITLE MENU', false);
+    } else if (gameMode === 'victory') {
+      context.fillStyle = '#a1f2de';
+      context.font = '700 14px Consolas, monospace';
+      context.fillText(currentLevelIndex === levels.length - 1 ? 'ALL CHAMBERS CLEARED' : 'CHAMBER CLEARED', 512, 208);
+      context.fillStyle = '#f1f3f8';
+      context.font = '700 31px Manrope, sans-serif';
+      context.fillText(levels[currentLevelIndex].name, 512, 254);
+      context.fillStyle = '#aab4c3';
+      context.font = '13px Consolas, monospace';
+      context.fillText(`MIRROR MOVES ${telemetry.mirrorMoves}  ·  ROTATIONS ${telemetry.rotations}`, 512, 299);
+      const lastLevel = currentLevelIndex === levels.length - 1;
+      drawMenuButton(
+        { x: 382, y: 347, width: 260, height: 52 },
+        lastLevel ? 'RETURN TO TITLE' : 'NEXT CHAMBER',
+        true
+      );
+      drawMenuButton({ x: 382, y: 413, width: 260, height: 44 }, 'LEVEL SELECT', false);
+    }
+    context.restore();
+  }
+
+  function handleCanvasClick(x, y) {
+    if (gameMode === 'title') {
+      if (y >= 337 && y <= 391) startLevel(0);
+      else if (y >= 407 && y <= 453) {
+        gameMode = 'select';
+        selectedLevel = Math.min(selectedLevel, maxUnlockedLevel - 1);
+      }
+    } else if (gameMode === 'select') {
+      for (let index = 0; index < levels.length; index += 1) {
+        const rect = { x: 204 + (index % 3) * 206, y: 190 + Math.floor(index / 3) * 112, width: 190, height: 82 };
+        if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height) {
+          if (index < maxUnlockedLevel) startLevel(index);
+          return;
+        }
+      }
+      if (y >= 486) gameMode = 'title';
+    } else if (gameMode === 'paused') {
+      if (y >= 318 && y <= 368) gameMode = 'playing';
+      else if (y >= 382 && y <= 428) resetLevel();
+      else if (y >= 442 && y <= 484) gameMode = 'title';
+    } else if (gameMode === 'victory') {
+      if (y >= 347 && y <= 399) {
+        if (currentLevelIndex < levels.length - 1) startLevel(currentLevelIndex + 1);
+        else gameMode = 'title';
+      } else if (y >= 413 && y <= 457) gameMode = 'select';
+    }
+  }
+
+  function handleMenuKey(key) {
+    if (key === 'escape') {
+      if (gameMode === 'paused') gameMode = 'playing';
+      else if (gameMode === 'select' || gameMode === 'victory') gameMode = 'title';
+      return;
+    }
+    if (gameMode === 'title') {
+      if (key === 'enter' || key === ' ') startLevel(0);
+      else if (key === 's') {
+        gameMode = 'select';
+        selectedLevel = Math.min(selectedLevel, maxUnlockedLevel - 1);
+      }
+    } else if (gameMode === 'select') {
+      if (key === 'arrowright') selectedLevel = Math.min(maxUnlockedLevel - 1, selectedLevel + 1);
+      else if (key === 'arrowleft') selectedLevel = Math.max(0, selectedLevel - 1);
+      else if (key === 'arrowdown') selectedLevel = Math.min(maxUnlockedLevel - 1, selectedLevel + 3);
+      else if (key === 'arrowup') selectedLevel = Math.max(0, selectedLevel - 3);
+      else if (key === 'enter') startLevel(selectedLevel);
+    } else if (gameMode === 'paused') {
+      if (key === 'enter') gameMode = 'playing';
+      else if (key === 'r') resetLevel();
+      else if (key === 't') gameMode = 'title';
+    } else if (gameMode === 'victory') {
+      if (key === 'enter') {
+        if (currentLevelIndex < levels.length - 1) startLevel(currentLevelIndex + 1);
+        else gameMode = 'title';
+      }
+      else if (key === 's') gameMode = 'select';
+    }
+  }
+
+  canvas.addEventListener('click', event => {
+    const bounds = canvas.getBoundingClientRect();
+    handleCanvasClick(
+      (event.clientX - bounds.left) * canvas.width / bounds.width,
+      (event.clientY - bounds.top) * canvas.height / bounds.height
+    );
+  });
+
   function updatePlates() {
     plates.forEach(plate => {
       const plateHalf = Math.min(plate.halfWidth, plate.halfHeight);
@@ -976,14 +1181,10 @@
         exitGate.complete = true;
         exitGate.completeAt = gameTime;
         status.textContent = currentLevelIndex === levels.length - 1 ? 'ALL CHAMBERS CLEARED' : 'CHAMBER CLEARED';
+        gameMode = 'victory';
+        saveProgress(currentLevelIndex + 2);
+        keys.clear();
       }
-    }
-    if (
-      exitGate.complete &&
-      currentLevelIndex < levels.length - 1 &&
-      gameTime - exitGate.completeAt > 1.2
-    ) {
-      loadLevel(currentLevelIndex + 1);
     }
   }
 
@@ -1027,6 +1228,7 @@
     blocks.forEach(drawBlock);
     drawPlayer();
     drawParticles();
+    drawOverlay();
   }
 
   function movePlayerAxis(amount, axis) {
@@ -1082,8 +1284,9 @@
   }
 
   function update(delta) {
-    gameTime += delta;
     updateParticles(delta);
+    if (gameMode !== 'playing') return;
+    gameTime += delta;
     let dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
     let dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
     const magnitude = Math.hypot(dx, dy);
