@@ -9,7 +9,7 @@
   const ROWS = 10;
   const STEP = 1 / 60;
   const BLOCK_HALF = 20;
-  const level = [
+  const commonMap = [
     '1111111111111111',
     '1000000020000001',
     '1000000020000001',
@@ -20,7 +20,106 @@
     '1000000020000001',
     '1000000020000001',
     '1111111111111111'
-  ].map(row => [...row].map(Number));
+  ];
+  const levels = [
+    {
+      name: 'First Reflection',
+      tiles: commonMap,
+      spawn: { x: 160, y: 288 },
+      blocks: [{ id: 'rune-1', x: 288, y: 288, type: 'block', angle: 0 }],
+      mirrors: [{ id: 'mirror-1', x: 480, y: 288, width: 64, angle: Math.PI, type: 'normal', track: true }],
+      plates: [{ x: 672, y: 288, polarity: 1 }],
+      exit: { x: 864, y: 288 },
+      maxClones: 2,
+      maxMirrorMoves: 8,
+      maxRotations: 8,
+      par: 3
+    },
+    {
+      name: 'Angled Light',
+      tiles: commonMap,
+      spawn: { x: 160, y: 288 },
+      blocks: [{ id: 'rune-1', x: 288, y: 288, type: 'block', angle: 0 }],
+      mirrors: [{ id: 'mirror-1', x: 480, y: 288, width: 64, angle: Math.PI * 5 / 4, type: 'normal', track: true }],
+      plates: [{ x: 480, y: 192, polarity: 1 }],
+      exit: { x: 864, y: 288 },
+      maxClones: 2,
+      maxMirrorMoves: 8,
+      maxRotations: 8,
+      par: 4
+    },
+    {
+      name: 'Interrupted Sight',
+      tiles: commonMap,
+      spawn: { x: 160, y: 400 },
+      blocks: [
+        { id: 'rune-1', x: 288, y: 288, type: 'block', angle: 0 },
+        { id: 'screen-block', x: 384, y: 288, type: 'block', angle: 0 }
+      ],
+      mirrors: [{ id: 'mirror-1', x: 480, y: 288, width: 64, angle: Math.PI, type: 'normal', track: true }],
+      plates: [{ x: 672, y: 288, polarity: 1 }],
+      exit: { x: 864, y: 288 },
+      maxClones: 2,
+      maxMirrorMoves: 10,
+      maxRotations: 10,
+      par: 6
+    },
+    {
+      name: 'Prismatic Pair',
+      tiles: commonMap,
+      spawn: { x: 160, y: 288 },
+      blocks: [{ id: 'rune-1', x: 288, y: 288, type: 'block', angle: 0 }],
+      mirrors: [{ id: 'prism-1', x: 480, y: 288, width: 64, angle: Math.PI, type: 'prism', track: true }],
+      plates: [{ x: 646, y: 192, polarity: 1 }, { x: 646, y: 384, polarity: 1 }],
+      exit: { x: 864, y: 288 },
+      maxClones: 2,
+      maxMirrorMoves: 10,
+      maxRotations: 10,
+      par: 5
+    },
+    {
+      name: 'Obsidian Echo',
+      tiles: commonMap,
+      spawn: { x: 160, y: 288 },
+      blocks: [{ id: 'rune-1', x: 288, y: 288, type: 'block', angle: 0 }],
+      mirrors: [{ id: 'obsidian-1', x: 480, y: 288, width: 64, angle: Math.PI, type: 'obsidian', track: true }],
+      plates: [{ x: 672, y: 288, polarity: -1 }],
+      exit: { x: 864, y: 288 },
+      maxClones: 2,
+      maxMirrorMoves: 10,
+      maxRotations: 10,
+      par: 4
+    },
+    {
+      name: 'Bridge of Light',
+      tiles: [
+        '1111111111111111',
+        '1000000000000001',
+        '1000000000000001',
+        '1000000000000001',
+        '1000003333000001',
+        '1000002222000001',
+        '1000000000000001',
+        '1000000000000001',
+        '1000000000000001',
+        '1111111111111111'
+      ],
+      spawn: { x: 160, y: 288 },
+      blocks: [
+        { id: 'bridge-1', x: 416, y: 160, type: 'bridge', angle: 0 },
+        { id: 'bridge-2', x: 480, y: 160, type: 'bridge', angle: 0 },
+        { id: 'bridge-3', x: 544, y: 160, type: 'bridge', angle: 0 },
+        { id: 'bridge-4', x: 608, y: 160, type: 'bridge', angle: 0 }
+      ],
+      mirrors: [{ id: 'mirror-bridge', x: 544, y: 256, width: 256, angle: -Math.PI / 2, type: 'normal', track: true }],
+      plates: [{ x: 736, y: 352, polarity: 1 }],
+      exit: { x: 864, y: 288 },
+      maxClones: 4,
+      maxMirrorMoves: 4,
+      maxRotations: 6,
+      par: 7
+    }
+  ];
 
   let accumulator = 0;
   let lastTime = 0;
@@ -31,28 +130,58 @@
   let gameTime = 0;
   const keys = new Set();
   const player = { x: 160, y: 288, radius: 16, speed: 190 };
-  const blocks = [{ id: 'rune-1', x: 288, y: 288, type: 'block', angle: 0 }];
-  const mirrors = [{
-    id: 'mirror-1',
-    x: 480,
-    y: 288,
-    width: 64,
-    angle: Math.PI,
-    track: true
-  }];
-  const plates = [{ x: 672, y: 288, halfWidth: 18, halfHeight: 18, active: false }];
+  let level = [];
+  const blocks = [];
+  const mirrors = [];
+  const plates = [];
   const exitGate = { x: 864, y: 288, width: 48, height: 64, openAmount: 0, unlocked: false, complete: false };
-  const telemetry = {
-    level: 1,
-    maxClones: 2,
-    mirrorMoves: 0,
-    maxMirrorMoves: 8,
-    rotations: 0,
-    maxRotations: 8
-  };
+  const telemetry = { level: 1, maxClones: 2, mirrorMoves: 0, maxMirrorMoves: 8, rotations: 0, maxRotations: 8 };
+  let currentLevelIndex = 0;
   let clones = [];
   let reflections = [];
   let outOfFocus = [];
+
+  function loadLevel(index) {
+    const definition = levels[index];
+    if (!definition) return;
+    currentLevelIndex = index;
+    level = definition.tiles.map(row => [...row].map(Number));
+    player.x = definition.spawn.x;
+    player.y = definition.spawn.y;
+    blocks.splice(0, blocks.length, ...definition.blocks.map(block => ({ ...block })));
+    mirrors.splice(0, mirrors.length, ...definition.mirrors.map(mirror => ({ ...mirror })));
+    plates.splice(0, plates.length, ...definition.plates.map(plate => ({
+      halfWidth: 18,
+      halfHeight: 18,
+      active: false,
+      ...plate
+    })));
+    Object.assign(exitGate, {
+      x: definition.exit.x,
+      y: definition.exit.y,
+      width: 48,
+      height: 64,
+      openAmount: 0,
+      unlocked: false,
+      complete: false,
+      completeAt: 0
+    });
+    Object.assign(telemetry, {
+      level: index + 1,
+      maxClones: definition.maxClones,
+      mirrorMoves: 0,
+      maxMirrorMoves: definition.maxMirrorMoves,
+      rotations: 0,
+      maxRotations: definition.maxRotations
+    });
+    clones = [];
+    reflections = [];
+    outOfFocus = [];
+    gameTime = 0;
+    keys.clear();
+  }
+
+  loadLevel(0);
 
   window.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
@@ -691,8 +820,18 @@
       exitGate.y,
       Math.min(exitGate.width, exitGate.height) / 2
     )) {
-      exitGate.complete = true;
-      status.textContent = 'CHAMBER CLEARED';
+      if (!exitGate.complete) {
+        exitGate.complete = true;
+        exitGate.completeAt = gameTime;
+        status.textContent = currentLevelIndex === levels.length - 1 ? 'ALL CHAMBERS CLEARED' : 'CHAMBER CLEARED';
+      }
+    }
+    if (
+      exitGate.complete &&
+      currentLevelIndex < levels.length - 1 &&
+      gameTime - exitGate.completeAt > 1.2
+    ) {
+      loadLevel(currentLevelIndex + 1);
     }
   }
 

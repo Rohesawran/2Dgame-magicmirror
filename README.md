@@ -2,7 +2,8 @@
 
 Mirrorbound is a small, dependency-free 2D puzzle game that runs in a modern
 web browser. The game is rendered on a 1024 × 640 canvas with a 16 × 10 tile
-chamber.
+chamber. Six handcrafted chambers progress from axial reflections through
+diagonal, occlusion, prism, obsidian, and bridge puzzles.
 
 ## Run
 
