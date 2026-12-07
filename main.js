@@ -30,6 +30,13 @@
   const keys = new Set();
   const player = { x: 160, y: 288, radius: 16, speed: 190 };
   const blocks = [{ x: 288, y: 288, type: 'block', angle: 0 }];
+  const mirrors = [{
+    x: 480,
+    y: 288,
+    width: 64,
+    angle: Math.PI,
+    track: true
+  }];
 
   window.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
@@ -159,6 +166,42 @@
     context.restore();
   }
 
+  function drawMirror(mirror) {
+    const normalX = Math.cos(mirror.angle);
+    const normalY = Math.sin(mirror.angle);
+    context.save();
+    context.translate(mirror.x, mirror.y);
+    context.rotate(mirror.angle);
+    context.shadowColor = 'rgba(107, 226, 225, 0.35)';
+    context.shadowBlur = 14;
+    context.fillStyle = '#493f49';
+    context.fillRect(-8, -mirror.width / 2 - 4, 16, mirror.width + 8);
+    context.shadowBlur = 0;
+    context.fillStyle = '#a9bdc6';
+    context.fillRect(-5, -mirror.width / 2, 10, mirror.width);
+    const glass = context.createLinearGradient(-5, 0, 5, 0);
+    glass.addColorStop(0, '#d7f0ed');
+    glass.addColorStop(0.35, '#6d9ca6');
+    glass.addColorStop(0.7, '#c5d6e0');
+    glass.addColorStop(1, '#5e7d8b');
+    context.fillStyle = glass;
+    context.fillRect(-3, -mirror.width / 2 + 3, 5, mirror.width - 6);
+    context.fillStyle = 'rgba(255,255,255,0.65)';
+    context.fillRect(-3, -mirror.width / 2 + 8, 1, mirror.width - 16);
+    context.restore();
+
+    context.strokeStyle = 'rgba(139, 231, 227, 0.76)';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(mirror.x, mirror.y);
+    context.lineTo(mirror.x + normalX * 28, mirror.y + normalY * 28);
+    context.stroke();
+    context.fillStyle = '#9cf4eb';
+    context.beginPath();
+    context.arc(mirror.x + normalX * 28, mirror.y + normalY * 28, 3, 0, Math.PI * 2);
+    context.fill();
+  }
+
   function drawPlayer() {
     context.save();
     context.translate(player.x, player.y);
@@ -203,6 +246,7 @@
     context.fillStyle = '#b7c1d5';
     context.font = '12px Consolas, monospace';
     context.fillText(`FRAME ${frames}  ·  ${fps} FPS`, 23, 31);
+    mirrors.forEach(drawMirror);
     blocks.forEach(drawBlock);
     drawPlayer();
   }
