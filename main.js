@@ -258,12 +258,50 @@
     };
   }
 
+  function segmentIntersectsBox(x1, y1, x2, y2, centerX, centerY, halfSize) {
+    let minimum = 0;
+    let maximum = 1;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const axes = [
+      [x1, dx, centerX - halfSize, centerX + halfSize],
+      [y1, dy, centerY - halfSize, centerY + halfSize]
+    ];
+    for (const [origin, direction, low, high] of axes) {
+      if (Math.abs(direction) < 1e-8) {
+        if (origin < low || origin > high) return false;
+        continue;
+      }
+      let enter = (low - origin) / direction;
+      let exit = (high - origin) / direction;
+      if (enter > exit) [enter, exit] = [exit, enter];
+      minimum = Math.max(minimum, enter);
+      maximum = Math.min(maximum, exit);
+      if (minimum > maximum) return false;
+    }
+    return maximum > 0.015 && minimum < 0.985;
+  }
+
+  function reflectionIsOccluded(mirror, object, distance, lateral) {
+    const endX = object.x - distance * Math.cos(mirror.angle);
+    const endY = object.y - distance * Math.sin(mirror.angle);
+    if (segmentIntersectsBox(object.x, object.y, endX, endY, player.x, player.y, player.radius)) {
+      return true;
+    }
+    return blocks.some(other =>
+      other !== object &&
+      segmentIntersectsBox(object.x, object.y, endX, endY, other.x, other.y, BLOCK_HALF)
+    );
+  }
+
   function getReflections() {
     const reflections = [];
     mirrors.forEach(mirror => {
       blocks.forEach(object => {
         const point = reflectionFor(mirror, object);
-        if (point) reflections.push({ mirror, object, ...point });
+        if (point && !reflectionIsOccluded(mirror, object, point.distance, point.lateral)) {
+          reflections.push({ mirror, object, ...point });
+        }
       });
     });
     return reflections;
