@@ -180,7 +180,7 @@
     for (let row = top; row <= bottom; row += 1) {
       for (let column = left; column <= right; column += 1) {
         const tile = tileAt(column, row);
-        if (tile !== 1 && tile !== 2) continue;
+        if (tile !== 1 && (tile !== 2 || isTileBridged(column, row))) continue;
         const nearestX = Math.max(column * TILE, Math.min(x, (column + 1) * TILE));
         const nearestY = Math.max(row * TILE, Math.min(y, (row + 1) * TILE));
         const dx = x - nearestX;
@@ -195,14 +195,26 @@
     return Math.abs(ax - bx) < ah + bh && Math.abs(ay - by) < ah + bh;
   }
 
-  function blockHitsTerrain(x, y) {
+  function isTileBridged(column, row) {
+    const centerX = column * TILE + TILE / 2;
+    const centerY = row * TILE + TILE / 2;
+    return clones.some(clone =>
+      clone.type === 'bridge' &&
+      clone.isSolid &&
+      Math.abs(clone.x - centerX) <= TILE / 2 - player.radius &&
+      Math.abs(clone.y - centerY) <= TILE / 2 - player.radius
+    );
+  }
+
+  function blockHitsTerrain(x, y, ignorePits) {
     const left = Math.floor((x - BLOCK_HALF) / TILE);
     const right = Math.floor((x + BLOCK_HALF - 0.001) / TILE);
     const top = Math.floor((y - BLOCK_HALF) / TILE);
     const bottom = Math.floor((y + BLOCK_HALF - 0.001) / TILE);
     for (let row = top; row <= bottom; row += 1) {
       for (let column = left; column <= right; column += 1) {
-        if (tileAt(column, row) === 1 || tileAt(column, row) === 2) return true;
+        const tile = tileAt(column, row);
+        if (tile === 1 || (tile === 2 && !ignorePits)) return true;
       }
     }
     return false;
@@ -243,6 +255,26 @@
     context.save();
     context.translate(block.x, block.y);
     context.rotate(block.angle);
+    if (block.type === 'bridge') {
+      context.shadowColor = 'rgba(126, 220, 247, 0.3)';
+      context.shadowBlur = 12;
+      context.fillStyle = '#4b677a';
+      context.fillRect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
+      context.shadowBlur = 0;
+      context.fillStyle = '#7896a8';
+      context.fillRect(-BLOCK_HALF + 4, -BLOCK_HALF + 4, BLOCK_HALF * 2 - 8, BLOCK_HALF * 2 - 8);
+      context.strokeStyle = '#b7e7f2';
+      context.lineWidth = 2;
+      context.strokeRect(-BLOCK_HALF + 7, -BLOCK_HALF + 7, BLOCK_HALF * 2 - 14, BLOCK_HALF * 2 - 14);
+      context.beginPath();
+      context.moveTo(-11, 0);
+      context.lineTo(11, 0);
+      context.moveTo(0, -11);
+      context.lineTo(0, 11);
+      context.stroke();
+      context.restore();
+      return;
+    }
     context.shadowColor = 'rgba(255, 190, 96, 0.25)';
     context.shadowBlur = 12;
     context.fillStyle = '#795e40';
@@ -523,7 +555,7 @@
       const overlapsClone = clones.some(other =>
         other !== clone && other.isSolid && boxesOverlap(clone.x, clone.y, BLOCK_HALF, other.x, other.y, BLOCK_HALF)
       );
-      clone.isSolid = !blockHitsTerrain(clone.x, clone.y) && !overlapsBlock && !overlapsClone;
+      clone.isSolid = !blockHitsTerrain(clone.x, clone.y, clone.type === 'bridge') && !overlapsBlock && !overlapsClone;
     });
   }
 
