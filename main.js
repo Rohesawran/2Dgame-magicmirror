@@ -8,6 +8,7 @@
   const COLUMNS = 16;
   const ROWS = 10;
   const STEP = 1 / 60;
+  const BLOCK_HALF = 20;
   const level = [
     '1111111111111111',
     '1000000000000001',
@@ -28,6 +29,7 @@
   let fps = 0;
   const keys = new Set();
   const player = { x: 160, y: 288, radius: 16, speed: 190 };
+  const blocks = [{ x: 288, y: 288, type: 'block', angle: 0 }];
 
   window.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
@@ -113,6 +115,50 @@
     return false;
   }
 
+  function boxesOverlap(ax, ay, ah, bx, by, bh) {
+    return Math.abs(ax - bx) < ah + bh && Math.abs(ay - by) < ah + bh;
+  }
+
+  function blockHitsTerrain(x, y) {
+    const left = Math.floor((x - BLOCK_HALF) / TILE);
+    const right = Math.floor((x + BLOCK_HALF - 0.001) / TILE);
+    const top = Math.floor((y - BLOCK_HALF) / TILE);
+    const bottom = Math.floor((y + BLOCK_HALF - 0.001) / TILE);
+    for (let row = top; row <= bottom; row += 1) {
+      for (let column = left; column <= right; column += 1) {
+        if (tileAt(column, row) === 1 || tileAt(column, row) === 2) return true;
+      }
+    }
+    return false;
+  }
+
+  function canMoveBlock(block, x, y) {
+    if (blockHitsTerrain(x, y)) return false;
+    return blocks.every(other => other === block || !boxesOverlap(x, y, BLOCK_HALF, other.x, other.y, BLOCK_HALF));
+  }
+
+  function drawBlock(block) {
+    context.save();
+    context.translate(block.x, block.y);
+    context.rotate(block.angle);
+    context.shadowColor = 'rgba(255, 190, 96, 0.25)';
+    context.shadowBlur = 12;
+    context.fillStyle = '#795e40';
+    context.fillRect(-BLOCK_HALF, -BLOCK_HALF, BLOCK_HALF * 2, BLOCK_HALF * 2);
+    context.shadowBlur = 0;
+    context.fillStyle = '#b28a58';
+    context.fillRect(-BLOCK_HALF + 4, -BLOCK_HALF + 4, BLOCK_HALF * 2 - 8, BLOCK_HALF * 2 - 8);
+    context.strokeStyle = '#dfba7c';
+    context.lineWidth = 2;
+    context.strokeRect(-BLOCK_HALF + 7, -BLOCK_HALF + 7, BLOCK_HALF * 2 - 14, BLOCK_HALF * 2 - 14);
+    context.fillStyle = '#413b35';
+    context.font = 'bold 18px Georgia, serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText('✦', 0, 1);
+    context.restore();
+  }
+
   function drawPlayer() {
     context.save();
     context.translate(player.x, player.y);
@@ -157,7 +203,28 @@
     context.fillStyle = '#b7c1d5';
     context.font = '12px Consolas, monospace';
     context.fillText(`FRAME ${frames}  ·  ${fps} FPS`, 23, 31);
+    blocks.forEach(drawBlock);
     drawPlayer();
+  }
+
+  function movePlayerAxis(amount, axis) {
+    const nextX = player.x + (axis === 'x' ? amount : 0);
+    const nextY = player.y + (axis === 'y' ? amount : 0);
+    if (collidesWithTerrain(nextX, nextY)) return;
+    const touched = blocks.filter(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF));
+    if (touched.some(block => !canMoveBlock(
+      block,
+      block.x + (axis === 'x' ? amount : 0),
+      block.y + (axis === 'y' ? amount : 0)
+    ))) return;
+    touched.forEach(block => {
+      if (axis === 'x') block.x += amount;
+      else block.y += amount;
+    });
+    if (!blocks.some(block => boxesOverlap(nextX, nextY, player.radius, block.x, block.y, BLOCK_HALF))) {
+      player.x = nextX;
+      player.y = nextY;
+    }
   }
 
   function update(delta) {
@@ -167,8 +234,8 @@
     if (magnitude === 0) return;
     dx = (dx / magnitude) * player.speed * delta;
     dy = (dy / magnitude) * player.speed * delta;
-    if (!collidesWithTerrain(player.x + dx, player.y)) player.x += dx;
-    if (!collidesWithTerrain(player.x, player.y + dy)) player.y += dy;
+    movePlayerAxis(dx, 'x');
+    movePlayerAxis(dy, 'y');
   }
 
   function frame(timestamp) {
