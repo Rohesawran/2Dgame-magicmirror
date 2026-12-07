@@ -299,6 +299,11 @@
       for (let y = -BLOCK_HALF + offset; y < BLOCK_HALF; y += 6) {
         context.fillRect(-BLOCK_HALF, y, BLOCK_HALF * 2, 1);
       }
+      if (clone.variantAngle) {
+        context.strokeStyle = clone.variantIndex === 0 ? '#99ffe0' : '#e8b3ff';
+        context.lineWidth = 2;
+        context.strokeRect(-BLOCK_HALF + 2, -BLOCK_HALF + 2, BLOCK_HALF * 2 - 4, BLOCK_HALF * 2 - 4);
+      }
     } else {
       context.translate(clone.x, clone.y);
       context.rotate(clone.angle);
@@ -343,19 +348,23 @@
     context.fillRect(-8, -mirror.width / 2 - 4, 16, mirror.width + 8);
     context.shadowBlur = 0;
     context.fillStyle = obsidian ? '#4a315e' : '#a9bdc6';
+    const prism = mirror.type === 'prism';
+    if (prism) context.fillStyle = '#467c78';
     context.fillRect(-5, -mirror.width / 2, 10, mirror.width);
     const glass = context.createLinearGradient(-5, 0, 5, 0);
-    glass.addColorStop(0, obsidian ? '#b798db' : '#d7f0ed');
-    glass.addColorStop(0.35, obsidian ? '#3d2854' : '#6d9ca6');
-    glass.addColorStop(0.7, obsidian ? '#8b65b0' : '#c5d6e0');
-    glass.addColorStop(1, obsidian ? '#261c36' : '#5e7d8b');
+    glass.addColorStop(0, obsidian ? '#b798db' : prism ? '#b4ffe4' : '#d7f0ed');
+    glass.addColorStop(0.35, obsidian ? '#3d2854' : prism ? '#397b81' : '#6d9ca6');
+    glass.addColorStop(0.7, obsidian ? '#8b65b0' : prism ? '#e5c4ff' : '#c5d6e0');
+    glass.addColorStop(1, obsidian ? '#261c36' : prism ? '#437c6e' : '#5e7d8b');
     context.fillStyle = glass;
     context.fillRect(-3, -mirror.width / 2 + 3, 5, mirror.width - 6);
     context.fillStyle = 'rgba(255,255,255,0.65)';
     context.fillRect(-3, -mirror.width / 2 + 8, 1, mirror.width - 16);
     context.restore();
 
-    context.strokeStyle = obsidian ? 'rgba(201, 140, 255, 0.82)' : 'rgba(139, 231, 227, 0.76)';
+    context.strokeStyle = obsidian
+      ? 'rgba(201, 140, 255, 0.82)'
+      : prism ? 'rgba(179, 255, 223, 0.9)' : 'rgba(139, 231, 227, 0.76)';
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(mirror.x, mirror.y);
@@ -445,18 +454,42 @@
   }
 
   function getReflections() {
-    const candidates = [];
+    const groups = [];
     mirrors.forEach(mirror => {
       blocks.forEach(object => {
         const point = reflectionFor(mirror, object);
         if (point && !reflectionIsOccluded(mirror, object, point.distance, point.lateral)) {
-          candidates.push({ mirror, object, ...point });
+          const variants = mirror.type === 'prism' ? [-Math.PI / 6, Math.PI / 6] : [0];
+          const group = variants.map((variantAngle, variantIndex) => {
+            const offsetX = point.x - mirror.x;
+            const offsetY = point.y - mirror.y;
+            return {
+              mirror,
+              object,
+              ...point,
+              variantAngle,
+              variantIndex,
+              x: mirror.x + offsetX * Math.cos(variantAngle) - offsetY * Math.sin(variantAngle),
+              y: mirror.y + offsetX * Math.sin(variantAngle) + offsetY * Math.cos(variantAngle)
+            };
+          });
+          groups.push(group);
         }
       });
     });
-    candidates.sort((a, b) => a.distance - b.distance);
-    outOfFocus = candidates.slice(telemetry.maxClones);
-    return candidates.slice(0, telemetry.maxClones);
+    groups.sort((a, b) => a[0].distance - b[0].distance);
+    const selected = [];
+    outOfFocus = [];
+    let usedSlots = 0;
+    groups.forEach(group => {
+      if (usedSlots + group.length <= telemetry.maxClones) {
+        selected.push(...group);
+        usedSlots += group.length;
+      } else {
+        outOfFocus.push(...group);
+      }
+    });
+    return selected;
   }
 
   function syncMirrorClones() {
@@ -476,7 +509,8 @@
         y,
         type: object.type,
         polarity: mirror.type === 'obsidian' ? -1 : 1,
-        angle: Math.atan2(directionY - 2 * dot * normalY, directionX - 2 * dot * normalX)
+        angle: Math.atan2(directionY - 2 * dot * normalY, directionX - 2 * dot * normalX) + reflection.variantAngle,
+        variantIndex: reflection.variantIndex
       };
     });
   }
