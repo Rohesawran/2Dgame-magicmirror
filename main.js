@@ -26,6 +26,18 @@
   let frames = 0;
   let fpsElapsed = 0;
   let fps = 0;
+  const keys = new Set();
+  const player = { x: 160, y: 288, radius: 16, speed: 190 };
+
+  window.addEventListener('keydown', event => {
+    const key = event.key.toLowerCase();
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+      event.preventDefault();
+    }
+    keys.add(key);
+  });
+  window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
+  window.addEventListener('blur', () => keys.clear());
 
   function tileAt(column, row) {
     if (column < 0 || row < 0 || column >= COLUMNS || row >= ROWS) return 1;
@@ -82,6 +94,49 @@
     context.fillRect(x + 12, y + 34, TILE - 24, 1);
   }
 
+  function collidesWithTerrain(x, y) {
+    const left = Math.floor((x - player.radius) / TILE);
+    const right = Math.floor((x + player.radius - 0.001) / TILE);
+    const top = Math.floor((y - player.radius) / TILE);
+    const bottom = Math.floor((y + player.radius - 0.001) / TILE);
+    for (let row = top; row <= bottom; row += 1) {
+      for (let column = left; column <= right; column += 1) {
+        const tile = tileAt(column, row);
+        if (tile !== 1 && tile !== 2) continue;
+        const nearestX = Math.max(column * TILE, Math.min(x, (column + 1) * TILE));
+        const nearestY = Math.max(row * TILE, Math.min(y, (row + 1) * TILE));
+        const dx = x - nearestX;
+        const dy = y - nearestY;
+        if (dx * dx + dy * dy < player.radius * player.radius) return true;
+      }
+    }
+    return false;
+  }
+
+  function drawPlayer() {
+    context.save();
+    context.translate(player.x, player.y);
+    context.fillStyle = 'rgba(107, 226, 225, 0.18)';
+    context.beginPath();
+    context.ellipse(0, 7, 20, 10, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#6e4d45';
+    context.beginPath();
+    context.ellipse(0, 7, 13, 16, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#e6c6a4';
+    context.beginPath();
+    context.arc(0, -7, 10, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#303342';
+    context.beginPath();
+    context.arc(0, -11, 10, Math.PI, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#7ce0dc';
+    context.fillRect(4, -7, 3, 2);
+    context.restore();
+  }
+
   function render() {
     context.fillStyle = '#171a24';
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -102,9 +157,19 @@
     context.fillStyle = '#b7c1d5';
     context.font = '12px Consolas, monospace';
     context.fillText(`FRAME ${frames}  ·  ${fps} FPS`, 23, 31);
+    drawPlayer();
   }
 
-  function update() {}
+  function update(delta) {
+    let dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
+    let dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
+    const magnitude = Math.hypot(dx, dy);
+    if (magnitude === 0) return;
+    dx = (dx / magnitude) * player.speed * delta;
+    dy = (dy / magnitude) * player.speed * delta;
+    if (!collidesWithTerrain(player.x + dx, player.y)) player.x += dx;
+    if (!collidesWithTerrain(player.x, player.y + dy)) player.y += dy;
+  }
 
   function frame(timestamp) {
     if (!lastTime) lastTime = timestamp;
