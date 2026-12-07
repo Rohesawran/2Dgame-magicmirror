@@ -25,6 +25,7 @@
   let accumulator = 0;
   let lastTime = 0;
   let frames = 0;
+  let totalFrames = 0;
   let fpsElapsed = 0;
   let fps = 0;
   let gameTime = 0;
@@ -512,7 +513,7 @@
     context.fillRect(14, 14, 176, 26);
     context.fillStyle = '#b7c1d5';
     context.font = '12px Consolas, monospace';
-    context.fillText(`FRAME ${frames}  ·  ${fps} FPS`, 23, 31);
+    context.fillText(`FRAME ${totalFrames}  ·  ${fps} FPS`, 23, 31);
     context.fillStyle = plates.some(plate => plate.active) ? 'rgba(24, 62, 56, 0.88)' : 'rgba(9, 12, 19, 0.78)';
     context.fillRect(canvas.width - 188, 14, 174, 26);
     context.fillStyle = plates.some(plate => plate.active) ? '#9bf3df' : '#aab2c3';
@@ -580,13 +581,21 @@
     const delta = Math.min((timestamp - lastTime) / 1000, 0.25);
     lastTime = timestamp;
     accumulator += delta;
+    fpsElapsed += delta;
+    let updated = false;
     while (accumulator >= STEP) {
       update(STEP);
       accumulator -= STEP;
+      updated = true;
+    }
+
+    if (!updated) {
+      requestAnimationFrame(frame);
+      return;
     }
 
     frames += 1;
-    fpsElapsed += delta;
+    totalFrames += 1;
     if (fpsElapsed >= 0.5) {
       fps = Math.round(frames / fpsElapsed);
       frames = 0;
